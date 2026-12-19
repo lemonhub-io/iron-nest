@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 lemonhub-io; SPDX-License-Identifier: AGPL-3.0-or-later */
 
 import { createEngine } from "../src/game/engine";
-import { parseGrid } from "../src/game/geo";
+import { intersectSeg, parseGrid, project } from "../src/game/geo";
 
 declare const process: { exit(code: number): never };
 
@@ -18,13 +18,30 @@ function wait() {
   return new Promise((r) => setTimeout(r, 20));
 }
 
+function layFromCard(g: ReturnType<typeof createEngine>) {
+  const { bearing, elevation } = g.getState().clipboard;
+  if (bearing == null || elevation == null) throw new Error("no firing solution on card");
+  g.setGunBearing(bearing);
+  g.setGunElev(elevation);
+}
+
 async function main() {
   const g = createEngine();
   g.startDuty();
   let s = g.getState();
   if (s.screen !== "duty") throw new Error("boot");
+
+  // Fire gating: empty breech and unarmed gun must be rejected before a
+  // solution exists, without consuming the mission.
+  g.fire();
+  if (g.getState().lastResult?.kind !== "empty") throw new Error("empty breech not rejected");
+  g.selectShell("HE");
+  g.setLoadCharges(4);
+  g.ram();
+  g.fire();
+  if (g.getState().lastResult?.kind !== "notArmed") throw new Error("unarmed gun not rejected");
+
   const tgt = s.missions[0].markers.find((m) => m.id === "t1")!;
-  g.useChip({ kind: "coord", id: "t1", grid: "N8 2:2" });
   g.mapClick(s.markers.find((m) => m.kind === "nest")!.pos);
   g.mapClick(tgt.pos);
   g.setCalcCharges(4);
@@ -33,11 +50,18 @@ async function main() {
   g.selectShell("HE");
   g.setLoadCharges(4);
   g.ram();
-  g.layFromCard();
+  layFromCard(g);
+  // HE kills at 0.60 km but only reveals at 0.55 km. This offset lands at
+  // ~0.57 km: a real kill that used to be reported as a near miss.
+  const cardBearing = g.getState().clipboard.bearing!;
+  g.setGunBearing(cardBearing + 2.8);
   g.arm();
   g.fire();
   await wait();
   s = g.getState();
+  if (s.lastResult?.kind !== "hit") {
+    throw new Error("m1 kill reported as " + JSON.stringify(s.lastResult));
+  }
   if (s.screen !== "paper") throw new Error("m1 not paper: " + s.screen + " " + JSON.stringify(s.lastResult));
   g.dismissPaper();
   s = g.getState();
@@ -46,26 +70,30 @@ async function main() {
   const bravo = s.markers.find((m) => m.id === "bravo")!;
   const battery = s.missions[1].markers.find((m) => m.id === "battery")!;
   const m2 = s.missions[1];
-  const chips = m2.dispatches.flatMap((d) => d.chips).filter((c) => c.kind === "bearing");
-  for (const c of chips) g.useChip(c);
-  s = g.getState();
-  const fix = s.markers.find((m) => m.id === "fix");
+  const chips = m2.dispatches
+    .flatMap((d) => d.chips)
+    .filter((c) => c.kind === "bearing" && c.deg != null && c.originId != null);
+  const rays = chips.map((c) => {
+    const origin = s.markers.find((m) => m.id === c.originId)!;
+    return { from: origin.pos, to: project(origin.pos, c.deg ?? 0, 30) };
+  });
+  const fix = intersectSeg(rays[0].from, rays[0].to, rays[1].from, rays[1].to);
   if (!fix) throw new Error("no fix");
   g.setTool("red");
   g.mapClick(s.markers.find((m) => m.kind === "nest")!.pos);
-  g.mapClick(fix.pos);
+  g.mapClick(fix);
   g.copyRange();
   g.setCalcCharges(4);
   g.calculate();
   g.selectShell("AP");
   g.setLoadCharges(4);
   g.ram();
-  g.layFromCard();
+  layFromCard(g);
   g.arm();
   g.setGunBearing(g.getState().gunBearing + 25);
   g.fire();
   // Moving the turret while the shell is airborne must not abort the flight.
-  g.layFromCard();
+  layFromCard(g);
   await wait();
   s = g.getState();
   if (s.screen !== "duty") throw new Error("m2 miss did not return to duty: " + s.screen);
@@ -81,7 +109,7 @@ async function main() {
   }
   g.calculate();
   g.ram();
-  g.layFromCard();
+  layFromCard(g);
   g.arm();
   g.fire();
   await wait();
@@ -100,7 +128,7 @@ async function main() {
   g.selectShell("PRPG");
   g.setLoadCharges(5);
   g.ram();
-  g.layFromCard();
+  layFromCard(g);
   g.arm();
   g.fire();
   await wait();

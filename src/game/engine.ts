@@ -2,6 +2,7 @@
 
 import {
   SHELLS,
+  cardMatch,
   elevationFor,
   maxRange,
   solveShot,
@@ -547,9 +548,13 @@ export function createEngine() {
   function cardMatched() {
     const cl = state.clipboard;
     if (cl.bearing == null || cl.elevation == null) return { bearing: false, elev: false };
-    const bOk = Math.abs(((((state.gunBearing - cl.bearing) % 360) + 540) % 360) - 180) <= 2.4;
-    const eOk = Math.abs(state.gunElev - cl.elevation) <= 1.6;
-    return { bearing: bOk, elev: eOk };
+    const { bearingOk, elevOk } = cardMatch(
+      state.gunBearing,
+      state.gunElev,
+      cl.bearing,
+      cl.elevation,
+    );
+    return { bearing: bearingOk, elev: elevOk };
   }
 
   function pipe(): Record<PipeStep, boolean> {
@@ -645,8 +650,25 @@ export function createEngine() {
     elevation: number,
     charges: number,
   ) {
+    // Resolve kills before reporting the fall: a hidden target just killed is
+    // now visible, so describeFall() can name it instead of calling the shot
+    // a near miss. Revealing first used to hide hits inside the gap between
+    // the reveal radius and the kill radius (AP vs hardened FDC, HE vs soft).
+    const targets =
+      m.win === "choice" ? [] : state.markers.filter((mk) => m.targetIds.includes(mk.id));
+    let killed = false;
+    const killedIds: string[] = [];
+    for (const t of targets) {
+      const need = t.hard ? (shell === "AP" ? 0.45 : 0.38) : 0.6;
+      if (dist(impact, t.pos) <= Math.max(need, blast) && lethal) {
+        t.dead = true;
+        t.hidden = false;
+        killed = true;
+        killedIds.push(t.id);
+      }
+    }
     revealNear(impact, Math.max(reveal, blast));
-    const note = describeFall(impact, shell, blast, lethal);
+    const note = describeFall(impact, shell, blast, lethal, killedIds);
     state.impacts.push({ pos: impact, shell, note, at: performance.now() });
     state.lastShot = {
       round: state.impacts.length,
@@ -682,17 +704,6 @@ export function createEngine() {
       state.missCount += 1;
       notify();
       return;
-    }
-
-    const targets = state.markers.filter((mk) => m.targetIds.includes(mk.id));
-    let killed = false;
-    for (const t of targets) {
-      const need = t.hard ? (shell === "AP" ? 0.45 : 0.38) : 0.6;
-      if (dist(impact, t.pos) <= Math.max(need, blast) && lethal) {
-        t.dead = true;
-        t.hidden = false;
-        killed = true;
-      }
     }
 
     if (killed && targets.every((t) => t.dead || !m.targetIds.includes(t.id))) {
@@ -762,7 +773,17 @@ export function createEngine() {
     shell: ShellId,
     blast: number,
     lethal: boolean,
+    killedIds: string[] = [],
   ): FallNote {
+    const grid = formatGrid(impact);
+    const killed = killedIds
+      .map((id) => state.markers.find((mk) => mk.id === id))
+      .filter((mk): mk is Marker => Boolean(mk))
+      .sort((a, b) => dist(impact, a.pos) - dist(impact, b.pos))[0];
+    if (killed) {
+      return { kind: "hit", shell, markerId: killed.id, grid };
+    }
+
     const n = nest();
     const live = state.markers.filter(
       (mk) => !mk.hidden && mk.kind !== "nest" && mk.kind !== "pin",
@@ -776,7 +797,6 @@ export function createEngine() {
         nearest = mk;
       }
     }
-    const grid = formatGrid(impact);
     if (nearest && nd <= Math.max(blast, 0.25) && lethal) {
       return { kind: "hit", shell, markerId: nearest.id, grid };
     }

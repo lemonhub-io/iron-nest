@@ -12,8 +12,9 @@ agree that it may be distributed under the project’s
    `fix/reload-after-miss` or `feat/mission-briefing`.
 2. Install dependencies with `npm ci`.
 3. Use `npm run dev` to test the interface locally.
-4. Run `npm run build` before submitting changes. It includes strict TypeScript
-   checking, copyright/SPDX validation, and the Vite production build.
+4. Run `npm run build` and `npm test` before submitting changes. The build
+   includes strict TypeScript checking, copyright/SPDX validation, and the
+   Vite production build; `npm test` runs the mission-flow playtest.
 
 ## Change Guidelines
 
