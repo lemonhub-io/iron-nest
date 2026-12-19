@@ -13,8 +13,9 @@ This is a Vite + TypeScript browser game. Application entry and DOM wiring live 
 - `npm run check:copyright` verifies required `lemonhub-io` copyright and AGPL SPDX declarations.
 - `npm run build` runs strict TypeScript checking and creates the production bundle in `dist/`.
 - `npm run preview` serves the built bundle for a final browser check.
+- `npm test` runs `scripts/playtest.ts`, the end-to-end mission-flow harness.
 
-Run `npm run build` before handing off changes. `scripts/playtest.ts` exercises the complete mission flow; run it with a TypeScript/Vite runner when changing game state, firing flow, or missions.
+Run `npm run build` and `npm test` before handing off changes. `scripts/playtest.ts` exercises the complete mission flow; run it when changing game state, firing flow, or missions.
 
 ## Coding Style & Naming Conventions
 

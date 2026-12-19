@@ -8,12 +8,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "tsx scripts/playtest.ts",
     "check:copyright": "node scripts/check-copyright.mjs",
     "build": "npm run check:copyright && tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "deploy": "npm run build && wrangler pages deploy dist --project-name iron-nest --branch main --commit-dirty=true"
   },
   "devDependencies": {
+    "tsx": "^4.20.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
     "wrangler": "^4.127.0"

@@ -440,11 +440,16 @@ export function mountMap(canvas: HTMLCanvasElement, engine: Engine) {
   function onUp(e: PointerEvent) {
     const km = eventKm(e);
     if (km) engine.mapUp(km);
+    else engine.cancelPending();
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch {
       /* ignore */
     }
+  }
+
+  function onCancel() {
+    engine.cancelPending();
   }
 
   function onLeave() {
@@ -459,6 +464,7 @@ export function mountMap(canvas: HTMLCanvasElement, engine: Engine) {
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
   canvas.addEventListener("pointerleave", onLeave);
   mapImg.onload = () => draw();
   size();
@@ -480,6 +486,7 @@ export function mountMap(canvas: HTMLCanvasElement, engine: Engine) {
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("pointerleave", onLeave);
     },
   };
